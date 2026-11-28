@@ -1,0 +1,56 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Astro Backend Tests",
+			"type": "shell",
+			"command": "py",
+			"options": {
+				"cwd": "${workspaceFolder}/backend"
+			},
+			"args": [
+				"-m",
+				"unittest",
+				"discover",
+				"-s",
+				"tests",
+				"-v"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "test"
+		},
+		{
+			"label": "Astro Speech Core Tests",
+			"type": "shell",
+			"command": "cargo",
+			"options": {
+				"env": {
+					"PYO3_USE_ABI3_FORWARD_COMPATIBILITY": "1"
+				}
+			},
+			"args": [
+				"test",
+				"--manifest-path",
+				"crates/speech-core/Cargo.toml"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "test"
+		},
+		{
+			"label": "Astro Flutter Tests",
+			"type": "shell",
+			"command": "flutter",
+			"options": {
+				"cwd": "${workspaceFolder}/frontend"
+			},
+			"args": [
+				"test"
+			],
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "test"
+		}
+	]
+}

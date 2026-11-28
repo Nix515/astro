@@ -1,0 +1,70 @@
+services:
+  - type: web
+    name: astro-api
+    runtime: python
+    plan: starter
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn astro.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    disk:
+      name: astro-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: ASTRO_SQLITE_PATH
+        value: /var/data/astro.sqlite3
+      - key: ASTRO_LOG_PATH
+        value: /var/data/logs/astro.log
+      - key: ASTRO_TRUST_PROXY
+        value: "0"
+      - key: ASTRO_DEVICE_KEYS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: GOOGLE_SEARCH_API_KEY
+        sync: false
+      - key: GOOGLE_SEARCH_ENGINE_ID
+        sync: false
+      - key: GOOGLE_TRANSLATE_API_KEY
+        sync: false
+      - key: ASTRO_CHAT_ENDPOINT
+        sync: false
+      - key: ASTRO_CHAT_API_KEY
+        sync: false
+      - key: ASTRO_CHAT_MODEL
+        sync: false
+      - key: ASTRO_CHAT_ALLOWED_HOSTS
+        sync: false
+      - key: ASTRO_CHAT_MODERATION_REQUIRED
+        value: "1"
+      - key: ASTRO_CHAT_MODERATION_ENDPOINT
+        sync: false
+      - key: ASTRO_CHAT_MODERATION_API_KEY
+        sync: false
+      - key: ASTRO_CHAT_MODERATION_MODEL
+        value: omni-moderation-latest
+      - key: ASTRO_CHAT_MODERATION_ALLOWED_HOSTS
+        sync: false
+      - key: ASTRO_LANGUAGE_CODES_JSON
+        value: '{"lug":"lg","nyn":"nyn","en":"en"}'
+      - key: ASTRO_CORS_ORIGINS
+        value: ""
+
+  - type: web
+    name: astro-web
+    runtime: docker
+    plan: starter
+    rootDir: frontend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    envVars:
+      - key: ASTRO_API_ORIGIN
+        fromService:
+          type: web
+          name: astro-api
+          property: host

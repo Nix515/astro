@@ -1,0 +1,14 @@
+C:\Users\johnmary\Astro AI\crates\speech-core\target\debug\deps\pyo3_build_config-da07321bd76b80de.d: C:\Users\johnmary\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\pyo3-build-config-0.23.5\src\lib.rs C:\Users\johnmary\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\pyo3-build-config-0.23.5\src\errors.rs C:\Users\johnmary\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\pyo3-build-config-0.23.5\src\impl_.rs C:\Users\johnmary\Astro\ AI\crates\speech-core\target\debug\build\pyo3-build-config-b295e7d7bae49595\out/pyo3-build-config-file.txt C:\Users\johnmary\Astro\ AI\crates\speech-core\target\debug\build\pyo3-build-config-b295e7d7bae49595\out/pyo3-build-config.txt
+
+C:\Users\johnmary\Astro AI\crates\speech-core\target\debug\deps\libpyo3_build_config-da07321bd76b80de.rlib: C:\Users\johnmary\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\pyo3-build-config-0.23.5\src\lib.rs C:\Users\johnmary\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\pyo3-build-config-0.23.5\src\errors.rs C:\Users\johnmary\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\pyo3-build-config-0.23.5\src\impl_.rs C:\Users\johnmary\Astro\ AI\crates\speech-core\target\debug\build\pyo3-build-config-b295e7d7bae49595\out/pyo3-build-config-file.txt C:\Users\johnmary\Astro\ AI\crates\speech-core\target\debug\build\pyo3-build-config-b295e7d7bae49595\out/pyo3-build-config.txt
+
+C:\Users\johnmary\Astro AI\crates\speech-core\target\debug\deps\libpyo3_build_config-da07321bd76b80de.rmeta: C:\Users\johnmary\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\pyo3-build-config-0.23.5\src\lib.rs C:\Users\johnmary\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\pyo3-build-config-0.23.5\src\errors.rs C:\Users\johnmary\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\pyo3-build-config-0.23.5\src\impl_.rs C:\Users\johnmary\Astro\ AI\crates\speech-core\target\debug\build\pyo3-build-config-b295e7d7bae49595\out/pyo3-build-config-file.txt C:\Users\johnmary\Astro\ AI\crates\speech-core\target\debug\build\pyo3-build-config-b295e7d7bae49595\out/pyo3-build-config.txt
+
+C:\Users\johnmary\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\pyo3-build-config-0.23.5\src\lib.rs:
+C:\Users\johnmary\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\pyo3-build-config-0.23.5\src\errors.rs:
+C:\Users\johnmary\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\pyo3-build-config-0.23.5\src\impl_.rs:
+C:\Users\johnmary\Astro\ AI\crates\speech-core\target\debug\build\pyo3-build-config-b295e7d7bae49595\out/pyo3-build-config-file.txt:
+C:\Users\johnmary\Astro\ AI\crates\speech-core\target\debug\build\pyo3-build-config-b295e7d7bae49595\out/pyo3-build-config.txt:
+
+# env-dep:CARGO_PKG_VERSION=0.23.5
+# env-dep:OUT_DIR=C:\\Users\\johnmary\\Astro AI\\crates\\speech-core\\target\\debug\\build\\pyo3-build-config-b295e7d7bae49595\\out
