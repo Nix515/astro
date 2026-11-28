@@ -82,7 +82,7 @@ class AstroApiClient {
     'text': text,
     'language': language,
     'session_id': sessionId,
-  });
+  }, timeout: const Duration(seconds: 50));
 
   Future<void> clearChat(String sessionId) async {
     if (deviceId.isEmpty || secret.length < 32) {
@@ -167,8 +167,9 @@ class AstroApiClient {
 
   Future<Map<String, dynamic>> _signedPost(
     String path,
-    Map<String, dynamic> payload,
-  ) async {
+    Map<String, dynamic> payload, {
+    Duration timeout = const Duration(seconds: 12),
+  }) async {
     if (deviceId.isEmpty || secret.length < 32) {
       throw const AstroApiException('Valid device credentials are required.');
     }
@@ -197,7 +198,7 @@ class AstroApiClient {
           },
           body: body,
         )
-        .timeout(const Duration(seconds: 12));
+        .timeout(timeout);
 
     final dynamic decoded;
     try {

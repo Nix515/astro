@@ -110,10 +110,12 @@ Render can build the Dockerized Flutter web app and proxy `/api` to FastAPI:
 2. In Render, choose **New > Blueprint**.
 3. Select the repository and use `render.yaml`.
 4. Render creates `astro-api` and `astro-web`.
-5. Enter secret values for `astro-api`.
-6. Set `ASTRO_CORS_ORIGINS` to the exact `astro-web` origin, for example `https://astro-web.onrender.com`.
-7. Confirm `/health` on the API service.
-8. Open the web service URL.
+5. Enter the backend values for `astro-api`.
+6. Enter `SUPABASE_URL` and the client-safe `SUPABASE_ANON_KEY` for `astro-web`. Render passes these to the Flutter web build so login and registration are enabled.
+7. In Supabase, enable the Email provider under **Authentication > Providers**. If email confirmation is enabled, users must confirm their address before logging in.
+8. Set `ASTRO_CORS_ORIGINS` to the exact `astro-web` origin, for example `https://astro-web.onrender.com`.
+9. Confirm `/health` on the API service.
+10. Open the web service URL.
 
 ## Deploy the web app to GitHub Pages
 

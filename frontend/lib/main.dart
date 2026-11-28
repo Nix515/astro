@@ -105,7 +105,6 @@ class _AstroHomeState extends State<AstroHome> {
   final _tts = FlutterTts();
 
   String _language = 'auto';
-  String _connection = 'Not checked';
   String? _answer;
   String? _answerSource;
   String? _queryError;
@@ -155,7 +154,9 @@ class _AstroHomeState extends State<AstroHome> {
             _answerSource = null;
           }
         });
-        if (event.session != null) _provisionDevice();
+        if (event.event == AuthChangeEvent.signedIn) {
+          unawaited(_provisionDevice());
+        }
       });
       if (_signedIn) _provisionDevice();
     }
@@ -163,6 +164,14 @@ class _AstroHomeState extends State<AstroHome> {
 
   Future<void> _provisionDevice() async {
     if (!_authConfigured || !_signedIn) return;
+    if (_effectiveEndpoint.isEmpty) {
+      if (mounted) {
+        setState(
+          () => _queryError = 'You are signed in, but this app build has no Astro API URL configured.',
+        );
+      }
+      return;
+    }
     final session = Supabase.instance.client.auth.currentSession;
     if (session == null) return;
     try {
@@ -178,6 +187,12 @@ class _AstroHomeState extends State<AstroHome> {
       await _loadChatHistory();
     } on AstroApiException catch (error) {
       if (mounted) setState(() => _queryError = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _queryError = 'You are signed in, but Astro could not connect to the account service.',
+        );
+      }
     }
   }
 
@@ -189,22 +204,6 @@ class _AstroHomeState extends State<AstroHome> {
     _action.dispose();
     _parameters.dispose();
     super.dispose();
-  }
-
-  Future<void> _checkConnection() async {
-    if (_effectiveEndpoint.isEmpty) {
-      setState(() => _connection = 'Configure API URL');
-      return;
-    }
-    setState(() => _connection = 'Checking');
-    try {
-      await _client.health();
-      if (mounted) setState(() => _connection = 'Online');
-    } on AstroApiException catch (error) {
-      if (mounted) setState(() => _connection = error.message);
-    } catch (_) {
-      if (mounted) setState(() => _connection = 'Unavailable');
-    }
   }
 
   Future<void> _clearChat() async {
@@ -273,6 +272,7 @@ class _AstroHomeState extends State<AstroHome> {
   }
 
   Future<void> _sendQuery() async {
+    if (_queryBusy) return;
     final text = _query.text.trim();
     if (!_signedIn || !_hasCredentials) {
       await _openAuth();
@@ -311,6 +311,12 @@ class _AstroHomeState extends State<AstroHome> {
       });
     } on AstroApiException catch (error) {
       if (mounted) setState(() => _queryError = error.message);
+    } on TimeoutException {
+      if (mounted) {
+        setState(
+          () => _queryError = 'Astro is taking longer than usual. Check your connection and try again.',
+        );
+      }
     } catch (_) {
       if (mounted) {
         setState(
@@ -550,13 +556,6 @@ class _AstroHomeState extends State<AstroHome> {
   }
 
   Future<void> _openAuth() async {
-    if (!_authConfigured) {
-      setState(
-        () => _queryError =
-            'Account sign-in is not configured for this deployment.',
-      );
-      return;
-    }
     if (_signedIn) {
       final session = Supabase.instance.client.auth.currentSession;
       if (session != null) {
@@ -579,73 +578,171 @@ class _AstroHomeState extends State<AstroHome> {
 
     final email = TextEditingController();
     final password = TextEditingController();
+    final confirmPassword = TextEditingController();
+    var registering = false;
+    var submitting = false;
     String? authError;
+    String? authNotice;
     final result = await showDialog<String>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Sign in to Astro'),
+          title: Text(
+            registering ? 'Create your Astro account' : 'Log in to Astro',
+          ),
           content: SizedBox(
             width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: email,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(labelText: 'Email'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: password,
-                  obscureText: true,
-                  decoration: const InputDecoration(labelText: 'Password'),
-                ),
-                if (authError != null) ...[
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Log in')),
+                      ButtonSegment(value: true, label: Text('Register')),
+                    ],
+                    selected: {registering},
+                    onSelectionChanged: (selection) {
+                      setDialogState(() {
+                        registering = selection.first;
+                        authError = null;
+                        authNotice = null;
+                      });
+                    },
+                  ),
+                  if (!_authConfigured) ...[
+                    const SizedBox(height: 14),
+                    const _MessageBox(
+                      text: 'Sign-in and registration are not available in this app right now. Please contact Astro support.',
+                      isError: true,
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  TextField(
+                    key: const Key('auth-email-field'),
+                    controller: email,
+                    enabled: _authConfigured && !submitting,
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.email],
+                    decoration: const InputDecoration(labelText: 'Email'),
+                  ),
                   const SizedBox(height: 12),
-                  Text(authError!, style: const TextStyle(color: _coral)),
+                  TextField(
+                    key: const Key('auth-password-field'),
+                    controller: password,
+                    enabled: _authConfigured && !submitting,
+                    obscureText: true,
+                    autofillHints: registering
+                        ? const [AutofillHints.newPassword]
+                        : const [AutofillHints.password],
+                    decoration: const InputDecoration(labelText: 'Password'),
+                  ),
+                  if (registering) ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      key: const Key('auth-confirm-password-field'),
+                      controller: confirmPassword,
+                      enabled: _authConfigured && !submitting,
+                      obscureText: true,
+                      autofillHints: const [AutofillHints.newPassword],
+                      decoration: const InputDecoration(
+                        labelText: 'Confirm password',
+                      ),
+                    ),
+                  ],
+                  if (authError != null) ...[
+                    const SizedBox(height: 12),
+                    Text(authError!, style: const TextStyle(color: _coral)),
+                  ],
+                  if (authNotice != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      authNotice!,
+                      style: const TextStyle(color: _ink, height: 1.4),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
+              onPressed: submitting ? null : () => Navigator.pop(dialogContext),
               child: const Text('Cancel'),
             ),
-            TextButton(
-              onPressed: () async {
-                try {
-                  await Supabase.instance.client.auth.signUp(
-                    email: email.text.trim(),
-                    password: password.text,
-                  );
-                  if (dialogContext.mounted) {
-                    Navigator.pop(dialogContext, 'signup');
-                  }
-                } catch (error) {
-                  setDialogState(() => authError = 'Could not create account.');
-                }
-              },
-              child: const Text('Create account'),
-            ),
             FilledButton(
-              onPressed: () async {
-                try {
-                  await Supabase.instance.client.auth.signInWithPassword(
-                    email: email.text.trim(),
-                    password: password.text,
-                  );
-                  if (dialogContext.mounted) {
-                    Navigator.pop(dialogContext, 'signin');
-                  }
-                } on AuthException catch (error) {
-                  setDialogState(() => authError = error.message);
-                } catch (_) {
-                  setDialogState(() => authError = 'Sign-in failed.');
-                }
-              },
-              child: const Text('Sign in'),
+              key: const Key('auth-submit-button'),
+              onPressed: !_authConfigured || submitting
+                  ? null
+                  : () async {
+                      final address = email.text.trim();
+                      if (address.isEmpty || password.text.isEmpty) {
+                        setDialogState(
+                          () => authError = 'Enter your email and password.',
+                        );
+                        return;
+                      }
+                      if (registering &&
+                          password.text != confirmPassword.text) {
+                        setDialogState(
+                          () => authError = 'The passwords do not match.',
+                        );
+                        return;
+                      }
+
+                      setDialogState(() {
+                        submitting = true;
+                        authError = null;
+                        authNotice = null;
+                      });
+                      try {
+                        if (registering) {
+                          final response = await Supabase.instance.client.auth
+                              .signUp(email: address, password: password.text);
+                          if (response.session == null) {
+                            if (dialogContext.mounted) {
+                              setDialogState(() {
+                                submitting = false;
+                                authNotice = 'Check your email for a confirmation link, then log in.';
+                              });
+                            }
+                            return;
+                          }
+                        } else {
+                          await Supabase.instance.client.auth
+                              .signInWithPassword(
+                                email: address,
+                                password: password.text,
+                              );
+                        }
+                        if (dialogContext.mounted) {
+                          Navigator.pop(dialogContext, 'authenticated');
+                        }
+                      } on AuthException catch (error) {
+                        if (dialogContext.mounted) {
+                          setDialogState(() {
+                            submitting = false;
+                            authError = error.message;
+                          });
+                        }
+                      } catch (_) {
+                        if (dialogContext.mounted) {
+                          setDialogState(() {
+                            submitting = false;
+                            authError = registering
+                                ? 'Account registration failed. Please try again.'
+                                : 'Log in failed. Check your connection and try again.';
+                          });
+                        }
+                      }
+                    },
+              child: submitting
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(registering ? 'Create account' : 'Log in'),
             ),
           ],
         ),
@@ -653,8 +750,8 @@ class _AstroHomeState extends State<AstroHome> {
     );
     email.dispose();
     password.dispose();
+    confirmPassword.dispose();
     if (result != null && mounted) {
-      await _provisionDevice();
       setState(() {});
     }
   }
@@ -767,21 +864,10 @@ class _AstroHomeState extends State<AstroHome> {
         ),
         const SizedBox(width: 8),
         FilledButton.tonalIcon(
+          key: const Key('auth-open-button'),
           onPressed: _openAuth,
           icon: Icon(_signedIn ? Icons.logout : Icons.person_outline, size: 18),
           label: Text(_signedIn ? 'Sign out' : 'Sign in'),
-        ),
-        const SizedBox(width: 8),
-        _ConnectionBadge(status: _connection),
-        const SizedBox(width: 8),
-        IconButton(
-          tooltip: 'Check backend connection',
-          onPressed: _checkConnection,
-          icon: const Icon(Icons.sync),
-          style: IconButton.styleFrom(
-            backgroundColor: Colors.white,
-            foregroundColor: _ink,
-          ),
         ),
       ],
     ),
@@ -883,14 +969,15 @@ class _AstroHomeState extends State<AstroHome> {
           const SizedBox(height: 12),
           _MessageBox(text: _queryError!, isError: true),
         ],
-        if (_answer != null) ...[
+        if (_chatMessages.isNotEmpty || _answer != null || _queryBusy) ...[
           const SizedBox(height: 18),
           const Divider(color: _line),
           const SizedBox(height: 12),
-          if (_chatMessages.length > 1) ...[
+          if (_chatMessages.isNotEmpty) ...[
             for (final message in _chatMessages.take(
-              _chatMessages.length -
-                  (_chatMessages.last['role'] == 'assistant' ? 1 : 0),
+              _answer != null && _chatMessages.last['role'] == 'assistant'
+                  ? _chatMessages.length - 1
+                  : _chatMessages.length,
             ))
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -908,36 +995,53 @@ class _AstroHomeState extends State<AstroHome> {
                 ),
               ),
           ],
-          Row(
-            children: [
-              const Text('RESPONSE', style: _fieldLabel),
-              const Spacer(),
-              if (_signedIn)
-                const Padding(
-                  padding: EdgeInsets.only(right: 6),
-                  child: Icon(
-                    Icons.verified_user_outlined,
-                    size: 16,
-                    color: _muted,
+          if (_queryBusy && _answer == null) ...[
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                children: [
+                  SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   ),
-                ),
-              IconButton(
-                tooltip: 'Read response aloud',
-                onPressed: _speakAnswer,
-                icon: const Icon(Icons.volume_up_outlined, size: 18),
+                  SizedBox(width: 10),
+                  Text('Astro is thinking...', style: TextStyle(color: _muted)),
+                ],
               ),
-              if (_answerSource != null) _SourceTag(source: _answerSource!),
-            ],
-          ),
-          const SizedBox(height: 8),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 180),
-            child: SelectableText(
-              _answer!,
-              key: ValueKey(_answer),
-              style: const TextStyle(color: _ink, fontSize: 16, height: 1.5),
             ),
-          ),
+          ],
+          if (_answer != null) ...[
+            Row(
+              children: [
+                const Text('RESPONSE', style: _fieldLabel),
+                const Spacer(),
+                if (_signedIn)
+                  const Padding(
+                    padding: EdgeInsets.only(right: 6),
+                    child: Icon(
+                      Icons.verified_user_outlined,
+                      size: 16,
+                      color: _muted,
+                    ),
+                  ),
+                IconButton(
+                  tooltip: 'Read response aloud',
+                  onPressed: _speakAnswer,
+                  icon: const Icon(Icons.volume_up_outlined, size: 18),
+                ),
+                if (_answerSource != null) _SourceTag(source: _answerSource!),
+              ],
+            ),
+            const SizedBox(height: 8),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 180),
+              child: SelectableText(
+                _answer!,
+                key: ValueKey(_answer),
+                style: const TextStyle(color: _ink, fontSize: 16, height: 1.5),
+              ),
+            ),
+          ],
         ],
       ],
     ),
@@ -1066,48 +1170,6 @@ class _ToolPanel extends StatelessWidget {
       ],
     ),
   );
-}
-
-class _ConnectionBadge extends StatelessWidget {
-  const _ConnectionBadge({required this.status});
-
-  final String status;
-
-  @override
-  Widget build(BuildContext context) {
-    final online = status == 'Online';
-    return Container(
-      constraints: const BoxConstraints(maxWidth: 150),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: online ? const Color(0xFFE5F4CF) : Colors.white,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: online ? const Color(0xFFD1E5B2) : _line),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.circle,
-            size: 8,
-            color: online ? const Color(0xFF477A28) : _muted,
-          ),
-          const SizedBox(width: 7),
-          Flexible(
-            child: Text(
-              status,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: _ink,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _MessageBox extends StatelessWidget {

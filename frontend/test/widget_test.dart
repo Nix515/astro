@@ -12,30 +12,57 @@ import 'package:astro_control/main.dart';
 import 'package:astro_control/voice/wake_phrase.dart';
 
 void main() {
-  test('recognizes the Astro wake phrase without mistaking ordinary speech', () {
-    expect(extractAstroWakeQuery('Hey Astro, what time is it?'), 'what time is it?');
-    expect(extractAstroWakeQuery('hey astro'), '');
-    expect(extractAstroWakeQuery('I heard of Astro yesterday'), isNull);
-  });
+  test(
+    'recognizes the Astro wake phrase without mistaking ordinary speech',
+    () {
+      expect(
+        extractAstroWakeQuery('Hey Astro, what time is it?'),
+        'what time is it?',
+      );
+      expect(extractAstroWakeQuery('hey astro'), '');
+      expect(extractAstroWakeQuery('I heard of Astro yesterday'), isNull);
+    },
+  );
 
-  testWidgets('shows voice query and authorized device controls', (tester) async {
+  testWidgets('shows voice query and authorized device controls', (
+    tester,
+  ) async {
     await tester.pumpWidget(const AstroApp());
 
     expect(find.text('Ask Astro'), findsOneWidget);
     expect(find.text('Device command'), findsOneWidget);
     expect(find.text('Auto-detect'), findsOneWidget);
     expect(find.text('BY ASTROSOFTWARE'), findsOneWidget);
+    expect(find.text('Online'), findsNothing);
+    expect(find.byTooltip('Check backend connection'), findsNothing);
     expect(find.byKey(const Key('send-query-button')), findsOneWidget);
     expect(find.byKey(const Key('send-command-button')), findsOneWidget);
   });
 
-  testWidgets('requires credentials before sending a query', (tester) async {
+  testWidgets('opens login and registration when auth is unavailable', (
+    tester,
+  ) async {
     await tester.pumpWidget(const AstroApp());
-    await tester.tap(find.byKey(const Key('send-query-button')));
+    await tester.tap(find.byKey(const Key('auth-open-button')));
     await tester.pumpAndSettle();
 
+    expect(find.text('Log in to Astro'), findsOneWidget);
+    expect(find.byKey(const Key('auth-email-field')), findsOneWidget);
     expect(
-      find.text('Account sign-in is not configured for this deployment.'),
+      find.textContaining('Please contact Astro support.'),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('auth-submit-button')))
+          .onPressed,
+      isNull,
+    );
+
+    await tester.tap(find.text('Register'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('auth-confirm-password-field')),
       findsOneWidget,
     );
   });

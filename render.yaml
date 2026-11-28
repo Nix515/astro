@@ -68,3 +68,7 @@ services:
           type: web
           name: astro-api
           property: host
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false

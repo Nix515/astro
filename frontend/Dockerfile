@@ -1,10 +1,14 @@
 FROM ghcr.io/cirruslabs/flutter:stable AS build
 
 WORKDIR /app
+ARG SUPABASE_URL
+ARG SUPABASE_ANON_KEY
 COPY pubspec.yaml pubspec.lock ./
 RUN flutter pub get
 COPY . .
-RUN flutter build web --release
+RUN flutter build web --release \
+    --dart-define=SUPABASE_URL="${SUPABASE_URL}" \
+    --dart-define=SUPABASE_ANON_KEY="${SUPABASE_ANON_KEY}"
 
 FROM nginx:1.27-alpine
 RUN apk add --no-cache gettext
