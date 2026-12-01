@@ -17,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
+from starlette.staticfiles import StaticFiles
 
 from .auth import authenticate, load_credentials
 from .lookup import LookupService, SupabaseKnowledge, configured_scraper
@@ -76,6 +77,8 @@ if supabase_url:
         raise RuntimeError("SUPABASE_URL is not an allowed HTTPS project origin") from error
 
 app = FastAPI(title="Astro Assistant API", version="0.1.0", docs_url=None, redoc_url=None)
+frontend_dir = os.getenv("ASTRO_FRONTEND_DIR", "").strip()
+frontend_enabled = bool(frontend_dir)
 cors_origins = [
     origin.strip()
     for origin in os.getenv("ASTRO_CORS_ORIGINS", "").split(",")
@@ -223,7 +226,15 @@ async def security_interceptor(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Permissions-Policy"] = "camera=(), geolocation=(), microphone=(self)"
-    response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; "
+        "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+        "font-src 'self' data:; connect-src 'self' https://*.supabase.co "
+        "wss://*.supabase.co; worker-src 'self' blob:; object-src 'none'; "
+        "frame-ancestors 'none'; base-uri 'self'"
+        if frontend_enabled
+        else "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+    )
     response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -548,3 +559,12 @@ async def device_command(payload: DeviceCommand, request: Request) -> dict[str, 
     except Exception:
         logger.exception("Authorized device command failed")
         raise HTTPException(status_code=502, detail="Device command failed")
+
+
+if frontend_enabled:
+    frontend_path = Path(frontend_dir).resolve()
+    if not (frontend_path / "index.html").is_file():
+        raise RuntimeError(
+            f"ASTRO_FRONTEND_DIR does not contain index.html: {frontend_path}"
+        )
+    app.mount("/", StaticFiles(directory=str(frontend_path), html=True), name="frontend")

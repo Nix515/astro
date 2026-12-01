@@ -35,12 +35,16 @@ RUN flutter build web --release \
     --dart-define=SUPABASE_URL="${SUPABASE_URL}" \
     --dart-define=SUPABASE_ANON_KEY="${SUPABASE_ANON_KEY}"
 
-FROM nginx:1.27-alpine
-RUN apk add --no-cache gettext
-COPY frontend/docker/nginx.conf.template /etc/nginx/astro.conf.template
-COPY frontend/docker/entrypoint.sh /usr/local/bin/astro-entrypoint
-COPY --from=build /app/frontend/build/web /usr/share/nginx/html
-RUN chmod +x /usr/local/bin/astro-entrypoint
-ENV PORT=10000
+FROM python:3.12-slim AS runtime
+
+WORKDIR /app
+ENV PYTHONPATH=/app/backend \
+    ASTRO_FRONTEND_DIR=/app/frontend
+
+COPY backend/requirements.txt /app/backend/requirements.txt
+RUN pip install --no-cache-dir -r /app/backend/requirements.txt
+COPY backend/astro /app/backend/astro
+COPY --from=build /app/frontend/build/web /app/frontend
+
 EXPOSE 10000
-ENTRYPOINT ["/usr/local/bin/astro-entrypoint"]
+CMD ["sh", "-c", "uvicorn astro.app:app --host 0.0.0.0 --port ${PORT:-10000}"]

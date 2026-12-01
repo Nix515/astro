@@ -121,7 +121,7 @@ class _AstroHomeState extends State<AstroHome> {
 
   String get _effectiveEndpoint {
     if (_apiUrl.isNotEmpty) return _apiUrl.replaceFirst(RegExp(r'/+$'), '');
-    if (kIsWeb) return '${Uri.base.origin}/api';
+    if (kIsWeb) return Uri.base.origin;
     return '';
   }
 
