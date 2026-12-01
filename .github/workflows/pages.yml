@@ -26,6 +26,22 @@ jobs:
         working-directory: frontend
       - id: pages
         uses: actions/configure-pages@v5
+      - name: Validate GitHub Pages configuration
+        env:
+          ASTRO_API_URL: ${{ vars.ASTRO_API_URL }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          missing=""
+          for name in ASTRO_API_URL SUPABASE_URL SUPABASE_ANON_KEY; do
+            if [ -z "${!name}" ]; then
+              missing="$missing $name"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Set the following GitHub Actions variables/secrets before deploying Pages:$missing"
+            exit 1
+          fi
       - name: Build Flutter web app
         working-directory: frontend
         env:

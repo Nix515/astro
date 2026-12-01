@@ -19,6 +19,8 @@ services:
         value: /var/data/logs/astro.log
       - key: ASTRO_TRUST_PROXY
         value: "0"
+      - key: ASTRO_CORS_ORIGINS
+        value: https://syncbeats.space
       - key: ASTRO_DEVICE_KEYS
         sync: false
       - key: SUPABASE_URL

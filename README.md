@@ -114,7 +114,7 @@ Astro's root `Dockerfile` builds the Flutter web app and serves it with FastAPI 
 6. In Supabase, enable the Email provider under **Authentication > Providers**. If email confirmation is enabled, users must confirm their address before logging in.
 7. Deploy the service once. Open its `onrender.com` URL for the app; `/health` on the same host should return JSON with `"status":"ok"`.
 
-The web build uses its current origin for API calls, so do not set `ASTRO_API_URL` or `ASTRO_CORS_ORIGINS` for this combined Render service.
+The Render-hosted web build uses its current origin for API calls, so it does not need `ASTRO_API_URL` or CORS. If you also use the separate GitHub Pages site, configure its API URL and the API's exact allowed origin as described below.
 
 ## Deploy the web app to GitHub Pages
 
@@ -124,13 +124,13 @@ GitHub Pages serves the Flutter static web build. It does not run the Python bac
 2. Open **Settings > Pages**.
 3. Under **Build and deployment > Source**, choose **GitHub Actions**. Do not select **Deploy from a branch**; that publishes the repository README/Jekyll page instead of the Flutter app.
 4. Open **Settings > Secrets and variables > Actions**.
-5. Add repository variable `ASTRO_API_URL` with the public HTTPS backend URL, for example `https://astro-api.onrender.com`.
-6. Add repository variable `SUPABASE_URL` with the project URL.
-7. Add repository secret `SUPABASE_ANON_KEY` with the public Supabase anon key.
+5. Add repository variable `ASTRO_API_URL` with the public HTTPS Render API URL, for example `https://astro-yztm.onrender.com`.
+6. Add repository variable `SUPABASE_URL` with the Supabase project URL.
+7. Add repository secret `SUPABASE_ANON_KEY` with the client-safe Supabase anon/publishable key. These GitHub Actions values are separate from Render's environment variables; adding them in Render alone does not configure the Pages build.
 8. Push a commit to `main` or run **Deploy Flutter web to GitHub Pages** manually.
 9. Open the Pages URL shown by the workflow.
 
-The workflow builds the app from `frontend/` and uses GitHub's Pages base path: project sites receive `/<repository>/`, while a custom domain is served from `/`. The backend must include the exact Pages origin in `ASTRO_CORS_ORIGINS`. For a repository site, the origin is `https://YOUR-GITHUB-USERNAME.github.io`; for a custom domain, use `https://your-domain.example`.
+The workflow builds the app from `frontend/` and uses GitHub's Pages base path: project sites receive `/<repository>/`, while a custom domain is served from `/`. Add the exact Pages origin to the Render API's `ASTRO_CORS_ORIGINS` (for this custom domain, `https://syncbeats.space`; no trailing slash). For a repository site, the origin is `https://YOUR-GITHUB-USERNAME.github.io`.
 
 If the page is blank or displays the repository README, check that **Settings > Pages > Source** is set to **GitHub Actions**, then inspect the latest **Deploy Flutter web to GitHub Pages** run under the repository's **Actions** tab. A Flutter build made from the repository root is not the Pages artifact; the workflow publishes `frontend/build/web`.
 
