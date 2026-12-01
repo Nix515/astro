@@ -106,7 +106,7 @@ The app entrypoint is [frontend/lib/main.dart](frontend/lib/main.dart), and the 
 
 Render can build the Dockerized Flutter web app and proxy `/api` to FastAPI:
 
-The web image installs the pinned Flutter 3.50.1 SDK (Dart 3.14.0) from Google's official archive and verifies its SHA-256 checksum. Both the repository-root `Dockerfile` and `frontend/Dockerfile` use that SDK, so the build works whether Render's Docker build context is the repository root or `frontend/`. The `render.yaml` blueprint selects `frontend/`.
+The web image installs the pinned Flutter 3.50.1 SDK (Dart 3.14.0) from Google's official archive and verifies its SHA-256 checksum. It marks only the verified `/opt/flutter` SDK checkout as a Git safe directory because Docker's SDK extraction ownership can differ from the build user. Both the repository-root `Dockerfile` and `frontend/Dockerfile` use that SDK, so the build works whether Render's Docker build context is the repository root or `frontend/`. The `render.yaml` blueprint selects `frontend/`.
 
 1. Push the repository to GitHub.
 2. In Render, choose **New > Blueprint**.

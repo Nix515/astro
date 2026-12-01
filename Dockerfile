@@ -26,7 +26,8 @@ RUN curl -fsSL \
 
 ENV PATH="/opt/flutter/bin:${PATH}"
 
-RUN flutter --version
+RUN git config --global --add safe.directory /opt/flutter \
+    && flutter --version
 COPY frontend/pubspec.yaml frontend/pubspec.lock ./
 RUN flutter pub get
 COPY frontend/ ./

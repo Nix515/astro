@@ -24,7 +24,8 @@ RUN curl -fsSL \
 
 ENV PATH="/opt/flutter/bin:${PATH}"
 
-RUN flutter --version
+RUN git config --global --add safe.directory /opt/flutter \
+    && flutter --version
 ARG SUPABASE_URL
 ARG SUPABASE_ANON_KEY
 COPY pubspec.yaml pubspec.lock ./
