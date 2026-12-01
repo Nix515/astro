@@ -106,14 +106,14 @@ The app entrypoint is [frontend/lib/main.dart](frontend/lib/main.dart), and the 
 
 Render can build the Dockerized Flutter web app and proxy `/api` to FastAPI:
 
-The web image installs the pinned Flutter 3.50.1 SDK (Dart 3.14.0) from Google's official archive and verifies its SHA-256 checksum. This avoids outdated Flutter container images that cannot satisfy the Dart SDK constraint in `frontend/pubspec.yaml`.
+The web image installs the pinned Flutter 3.50.1 SDK (Dart 3.14.0) from Google's official archive and verifies its SHA-256 checksum. Both the repository-root `Dockerfile` and `frontend/Dockerfile` use that SDK, so the build works whether Render's Docker build context is the repository root or `frontend/`. The `render.yaml` blueprint selects `frontend/`.
 
 1. Push the repository to GitHub.
 2. In Render, choose **New > Blueprint**.
 3. Select the repository and use `render.yaml`.
 4. Render creates `astro-api` and `astro-web`.
-5. Enter the backend values for `astro-api`.
-6. Enter `SUPABASE_URL` and the client-safe `SUPABASE_ANON_KEY` for `astro-web`. Render passes these to the Flutter web build so login and registration are enabled.
+5. On `astro-api`, set `SUPABASE_URL`, `SUPABASE_ANON_KEY` (the publishable/anon key), and `SUPABASE_SERVICE_ROLE_KEY`. The backend uses the anon key to verify login sessions and the service-role key only for private knowledge storage.
+6. On `astro-web`, set the same `SUPABASE_URL` and `SUPABASE_ANON_KEY`. Render passes these to the Flutter web build so login and registration are enabled. Never put `SUPABASE_SERVICE_ROLE_KEY` on `astro-web`.
 7. In Supabase, enable the Email provider under **Authentication > Providers**. If email confirmation is enabled, users must confirm their address before logging in.
 8. Set `ASTRO_CORS_ORIGINS` to the exact `astro-web` origin, for example `https://astro-web.onrender.com`.
 9. Confirm `/health` on the API service.
