@@ -91,6 +91,7 @@ app.add_middleware(
     allow_origins=cors_origins,
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=[
+        "Authorization",
         "Content-Type",
         "X-Astro-Device",
         "X-Astro-Timestamp",
@@ -289,6 +290,7 @@ async def health(request: Request) -> dict[str, Any]:
     return {
         "status": "ok",
         "supabase": remote is not None,
+        "account_auth": bool(supabase_url and supabase_anon_key),
         "google_search": configured_scraper() is not None,
         "google_translate": translator is not None,
         "chat": chat_provider is not None,

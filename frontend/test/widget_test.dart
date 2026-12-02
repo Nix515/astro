@@ -20,7 +20,20 @@ void main() {
         'what time is it?',
       );
       expect(extractAstroWakeQuery('hey astro'), '');
+      expect(
+        extractAstroWakeQuery('Um, hay astra, what time is it?'),
+        'what time is it?',
+      );
+      expect(extractAstroWakeQuery('Hey, as tro, help me'), 'help me');
+      expect(
+        extractAstroWakeQuery('Hi Astro, tell me a joke'),
+        'tell me a joke',
+      );
       expect(extractAstroWakeQuery('I heard of Astro yesterday'), isNull);
+      expect(extractAstroWakeQuery('Hey, ask Astro tomorrow'), isNull);
+      expect(isRecoverableWakeSpeechError('error_no_match'), isTrue);
+      expect(isRecoverableWakeSpeechError('error_no_speech'), isTrue);
+      expect(isRecoverableWakeSpeechError('not-allowed'), isFalse);
     },
   );
 

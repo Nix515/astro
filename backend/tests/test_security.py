@@ -86,7 +86,7 @@ class SecurityMiddlewareTests(unittest.TestCase):
             "ASTRO_LOG_PATH": str(Path(cls.temp.name) / "api.log"),
             "ASTRO_FRONTEND_DIR": str(cls.frontend),
             "ASTRO_DEVICE_KEYS": "{}",
-            "ASTRO_CORS_ORIGINS": "",
+            "ASTRO_CORS_ORIGINS": "https://syncbeats.space",
             "SUPABASE_URL": "",
             "SUPABASE_ANON_KEY": "",
             "SUPABASE_SERVICE_ROLE_KEY": "",
@@ -127,10 +127,30 @@ class SecurityMiddlewareTests(unittest.TestCase):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["status"], "ok")
+        self.assertFalse(response.json()["account_auth"])
         self.assertEqual(response.headers["content-type"].split(";", 1)[0], "application/json")
         self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
         self.assertEqual(response.headers["X-Frame-Options"], "DENY")
         self.assertEqual(response.headers["Cache-Control"], "no-store")
+
+    def test_browser_can_send_supabase_bearer_token_to_provision_endpoint(self):
+        response = self.client.options(
+            "/v1/auth/provision",
+            headers={
+                "Origin": "https://syncbeats.space",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "authorization,content-type",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.headers["Access-Control-Allow-Origin"],
+            "https://syncbeats.space",
+        )
+        self.assertIn(
+            "authorization",
+            response.headers["Access-Control-Allow-Headers"].lower(),
+        )
 
     def test_frontend_and_assets_are_served_with_security_headers(self):
         page = self.client.get("/")

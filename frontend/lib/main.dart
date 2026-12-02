@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:http/http.dart' as http;
 import 'package:speech_to_text/speech_to_text.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -116,6 +117,8 @@ class _AstroHomeState extends State<AstroHome> {
   bool _wakeMode = false;
   bool _wakeArmed = false;
   bool _signedIn = false;
+  Future<void>? _deviceProvisioning;
+  int _chatOperationVersion = 0;
   final String _sessionId = 'astro-main';
   final List<Map<String, String>> _chatMessages = [];
 
@@ -164,6 +167,23 @@ class _AstroHomeState extends State<AstroHome> {
 
   Future<void> _provisionDevice() async {
     if (!_authConfigured || !_signedIn) return;
+    final pending = _deviceProvisioning;
+    if (pending != null) {
+      await pending;
+      return;
+    }
+    final attempt = _requestDeviceCredentials();
+    _deviceProvisioning = attempt;
+    try {
+      await attempt;
+    } finally {
+      if (identical(_deviceProvisioning, attempt)) {
+        _deviceProvisioning = null;
+      }
+    }
+  }
+
+  Future<void> _requestDeviceCredentials() async {
     if (_effectiveEndpoint.isEmpty) {
       if (mounted) {
         setState(
@@ -179,18 +199,35 @@ class _AstroHomeState extends State<AstroHome> {
         session.accessToken,
         web: kIsWeb,
       );
-      if (!mounted) return;
+      if (!mounted ||
+          !_signedIn ||
+          Supabase.instance.client.auth.currentSession?.user.id !=
+              session.user.id) {
+        return;
+      }
       setState(() {
         _deviceId = result['device_id'].toString();
         _secret = result['secret'].toString();
       });
-      await _loadChatHistory();
+      unawaited(_loadChatHistory());
     } on AstroApiException catch (error) {
       if (mounted) setState(() => _queryError = error.message);
+    } on TimeoutException {
+      if (mounted) {
+        setState(
+          () => _queryError = 'Astro account setup timed out. Check your connection and try again.',
+        );
+      }
+    } on http.ClientException {
+      if (mounted) {
+        setState(
+          () => _queryError = 'Could not reach Astro account services. Check the API URL and its CORS origin setting.',
+        );
+      }
     } catch (_) {
       if (mounted) {
         setState(
-          () => _queryError = 'You are signed in, but Astro could not connect to the account service.',
+          () => _queryError = 'Could not reach Astro account services. Check the API URL and its CORS origin setting.',
         );
       }
     }
@@ -207,6 +244,7 @@ class _AstroHomeState extends State<AstroHome> {
   }
 
   Future<void> _clearChat() async {
+    _chatOperationVersion++;
     if (_hasCredentials) {
       try {
         await _client.clearChat(_sessionId);
@@ -226,10 +264,15 @@ class _AstroHomeState extends State<AstroHome> {
 
   Future<void> _loadChatHistory() async {
     if (!_hasCredentials) return;
+    final operationVersion = _chatOperationVersion;
     try {
       final result = await _client.chatHistory(_sessionId);
       final messages = result['messages'];
-      if (!mounted || messages is! List) return;
+      if (!mounted ||
+          operationVersion != _chatOperationVersion ||
+          messages is! List) {
+        return;
+      }
       setState(() {
         _chatMessages
           ..clear()
@@ -248,7 +291,22 @@ class _AstroHomeState extends State<AstroHome> {
         }
       });
     } on AstroApiException catch (error) {
-      if (mounted) setState(() => _queryError = error.message);
+      if (mounted && operationVersion == _chatOperationVersion && !_queryBusy) {
+        setState(() => _queryError = error.message);
+      }
+    } on TimeoutException {
+      if (mounted && operationVersion == _chatOperationVersion && !_queryBusy) {
+        setState(
+          () => _queryError =
+              'Could not load your previous conversation in time.',
+        );
+      }
+    } catch (_) {
+      if (mounted && operationVersion == _chatOperationVersion && !_queryBusy) {
+        setState(
+          () => _queryError = 'Could not load your previous conversation. Check your connection.',
+        );
+      }
     }
   }
 
@@ -274,19 +332,23 @@ class _AstroHomeState extends State<AstroHome> {
   Future<void> _sendQuery() async {
     if (_queryBusy) return;
     final text = _query.text.trim();
-    if (!_signedIn || !_hasCredentials) {
-      await _openAuth();
-      if (!mounted) return;
-      if (!_signedIn || !_hasCredentials) return;
+    if (text.isEmpty) {
+      setState(() => _queryError = 'Enter or speak a question first.');
+      return;
     }
-    if (text.isEmpty || _effectiveEndpoint.isEmpty) {
+    if (!_signedIn) {
+      await _openAuth();
+      if (!mounted || !_signedIn) return;
+    }
+    if (!_hasCredentials) await _provisionDevice();
+    if (!mounted || !_hasCredentials) return;
+    if (_effectiveEndpoint.isEmpty) {
       setState(
-        () => _queryError = text.isEmpty
-            ? 'Enter or speak a question first.'
-            : 'Configure ASTRO_API_URL for this mobile build.',
+        () => _queryError = 'Configure ASTRO_API_URL for this mobile build.',
       );
       return;
     }
+    _chatOperationVersion++;
     setState(() {
       _queryBusy = true;
       _queryError = null;
@@ -329,14 +391,15 @@ class _AstroHomeState extends State<AstroHome> {
   }
 
   Future<void> _sendCommand() async {
-    if (!_signedIn || !_hasCredentials) {
+    if (!_signedIn) {
       await _openAuth();
-      if (!mounted) return;
+      if (!mounted || !_signedIn) return;
     }
-    if (!_signedIn || !_hasCredentials) {
+    if (!_hasCredentials) await _provisionDevice();
+    if (!mounted) return;
+    if (!_hasCredentials) {
       setState(
-        () => _commandError =
-            'Add device credentials in settings to authenticate.',
+        () => _commandError = 'Astro could not prepare secure device access. Check the account service status above and try again.',
       );
       return;
     }
@@ -434,17 +497,36 @@ class _AstroHomeState extends State<AstroHome> {
     _wakeMode = wakeMode;
     if (!continueWakeMode) _wakeArmed = false;
     setState(() => _speechError = null);
-    final available = await _speech.initialize(
-      onError: (error) {
-        if (mounted) {
+    bool available;
+    try {
+      available = await _speech.initialize(
+        onError: (error) {
+          if (!mounted) return;
+          if (wakeMode &&
+              _wakeMode &&
+              isRecoverableWakeSpeechError(error.errorMsg)) {
+            _wakeArmed = false;
+            setState(() => _speechError = null);
+            unawaited(_restartWakeListening(controller, submitQuery));
+            return;
+          }
           setState(() {
             _speechError = error.errorMsg;
             _wakeMode = false;
             _wakeArmed = false;
           });
-        }
-      },
-    );
+        },
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _wakeMode = false;
+          _wakeArmed = false;
+          _speechError = 'Could not start speech recognition. Check microphone permission and try again.';
+        });
+      }
+      return;
+    }
     if (!mounted) return;
     if (!available) {
       setState(() {
@@ -460,79 +542,102 @@ class _AstroHomeState extends State<AstroHome> {
     if (_language != 'auto') {
       const localeIds = {'en': 'en_US', 'lug': 'lg_UG', 'nyn': 'nyn_UG'};
       final preferredLocale = localeIds[_language] ?? _language;
-      final speechLocales = await _speech.locales();
-      final preferredBase = preferredLocale.split('_').first.toLowerCase();
-      final matchingLocale = speechLocales
-          .where(
-            (locale) =>
-                locale.localeId.toLowerCase() == preferredLocale.toLowerCase(),
-          )
-          .followedBy(
-            speechLocales.where(
+      try {
+        final speechLocales = await _speech.locales();
+        final preferredBase = preferredLocale.split('_').first.toLowerCase();
+        final matchingLocale = speechLocales
+            .where(
               (locale) =>
-                  locale.localeId.toLowerCase().startsWith('$preferredBase-') ||
-                  locale.localeId.toLowerCase().startsWith('${preferredBase}_'),
-            ),
-          )
-          .firstOrNull;
-      listenLocale = matchingLocale?.localeId ?? preferredLocale;
+                  locale.localeId.toLowerCase() ==
+                  preferredLocale.toLowerCase(),
+            )
+            .followedBy(
+              speechLocales.where(
+                (locale) =>
+                    locale.localeId.toLowerCase().startsWith(
+                      '$preferredBase-',
+                    ) ||
+                    locale.localeId.toLowerCase().startsWith(
+                      '${preferredBase}_',
+                    ),
+              ),
+            )
+            .firstOrNull;
+        listenLocale = matchingLocale?.localeId ?? preferredLocale;
+      } catch (_) {
+        listenLocale = null;
+      }
     }
 
-    await _speech.listen(
-      listenOptions: SpeechListenOptions(
-        partialResults: true,
-        localeId: listenLocale,
-      ),
-      onResult: (result) {
-        final words = result.recognizedWords.trim();
-        if (words.isEmpty || !mounted) return;
-        var recognizedText = words;
-        if (wakeMode) {
-          final wakeQuery = extractAstroWakeQuery(words);
-          if (wakeQuery == null && !_wakeArmed) {
-            if (result.finalResult) {
-              unawaited(_restartWakeListening(controller, submitQuery));
-            }
-            return;
-          }
-          if (wakeQuery != null) {
-            if (wakeQuery.isEmpty) {
-              _wakeArmed = true;
+    try {
+      await _speech.listen(
+        listenOptions: SpeechListenOptions(
+          partialResults: true,
+          localeId: listenLocale,
+          pauseFor: wakeMode
+              ? const Duration(milliseconds: 1800)
+              : const Duration(milliseconds: 1200),
+          listenMode: wakeMode ? ListenMode.confirmation : ListenMode.dictation,
+        ),
+        onResult: (result) {
+          final words = result.recognizedWords.trim();
+          if (words.isEmpty || !mounted) return;
+          var recognizedText = words;
+          if (wakeMode) {
+            final wakeQuery = extractAstroWakeQuery(words);
+            if (wakeQuery == null && !_wakeArmed) {
               if (result.finalResult) {
-                setState(
-                  () => _speechError = 'Astro is awake. Ask your question.',
-                );
                 unawaited(_restartWakeListening(controller, submitQuery));
               }
               return;
             }
-            recognizedText = wakeQuery;
-            _wakeArmed = false;
-            _wakeMode = false;
-            setState(() => _speechError = null);
-          } else if (_wakeArmed && result.finalResult) {
-            _wakeArmed = false;
-            _wakeMode = false;
+            if (wakeQuery != null) {
+              if (wakeQuery.isEmpty) {
+                _wakeArmed = true;
+                if (result.finalResult) {
+                  setState(
+                    () => _speechError = 'Astro is awake. Ask your question.',
+                  );
+                  unawaited(_restartWakeListening(controller, submitQuery));
+                }
+                return;
+              }
+              recognizedText = wakeQuery;
+              _wakeArmed = false;
+              _wakeMode = false;
+              setState(() => _speechError = null);
+            } else if (_wakeArmed && result.finalResult) {
+              _wakeArmed = false;
+              _wakeMode = false;
+            }
+          } else if (identical(controller, _query)) {
+            recognizedText = extractAstroWakeQuery(words) ?? words;
           }
-        } else if (identical(controller, _query)) {
-          recognizedText = extractAstroWakeQuery(words) ?? words;
-        }
-        final value = identical(controller, _action)
-            ? recognizedText
-                  .toLowerCase()
-                  .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
-                  .replaceAll(RegExp(r'^_|_$'), '')
-            : recognizedText;
-        if (value.isEmpty) return;
-        controller.value = TextEditingValue(
-          text: value,
-          selection: TextSelection.collapsed(offset: value.length),
-        );
-        if (submitQuery && result.finalResult) _sendQuery();
-        setState(() {});
-      },
-    );
-    setState(() {});
+          final value = identical(controller, _action)
+              ? recognizedText
+                    .toLowerCase()
+                    .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+                    .replaceAll(RegExp(r'^_|_$'), '')
+              : recognizedText;
+          if (value.isEmpty) return;
+          controller.value = TextEditingValue(
+            text: value,
+            selection: TextSelection.collapsed(offset: value.length),
+          );
+          if (submitQuery && result.finalResult) _sendQuery();
+          setState(() {});
+        },
+      );
+      setState(() {});
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _wakeMode = false;
+          _wakeArmed = false;
+          _speechError = 'Could not start speech recognition. Check microphone permission and try again.';
+        });
+      }
+    }
   }
 
   Future<void> _restartWakeListening(
@@ -556,25 +661,7 @@ class _AstroHomeState extends State<AstroHome> {
   }
 
   Future<void> _openAuth() async {
-    if (_signedIn) {
-      final session = Supabase.instance.client.auth.currentSession;
-      if (session != null) {
-        try {
-          await _client.revokeDevice(session.accessToken);
-        } catch (_) {
-          // Supabase sign-out still clears the browser/app session locally.
-        }
-      }
-      await Supabase.instance.client.auth.signOut();
-      if (!mounted) return;
-      setState(() {
-        _signedIn = false;
-        _deviceId = '';
-        _secret = '';
-        _answer = null;
-      });
-      return;
-    }
+    if (_signedIn) return;
 
     final email = TextEditingController();
     final password = TextEditingController();
@@ -756,6 +843,26 @@ class _AstroHomeState extends State<AstroHome> {
     }
   }
 
+  Future<void> _signOut() async {
+    if (!_signedIn) return;
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session != null) {
+      try {
+        await _client.revokeDevice(session.accessToken);
+      } catch (_) {
+        // Supabase sign-out still clears the browser/app session locally.
+      }
+    }
+    await Supabase.instance.client.auth.signOut();
+    if (!mounted) return;
+    setState(() {
+      _signedIn = false;
+      _deviceId = '';
+      _secret = '';
+      _answer = null;
+    });
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
@@ -865,7 +972,7 @@ class _AstroHomeState extends State<AstroHome> {
         const SizedBox(width: 8),
         FilledButton.tonalIcon(
           key: const Key('auth-open-button'),
-          onPressed: _openAuth,
+          onPressed: _signedIn ? _signOut : _openAuth,
           icon: Icon(_signedIn ? Icons.logout : Icons.person_outline, size: 18),
           label: Text(_signedIn ? 'Sign out' : 'Sign in'),
         ),
