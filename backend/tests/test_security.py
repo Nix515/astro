@@ -172,6 +172,14 @@ class SecurityMiddlewareTests(unittest.TestCase):
         luganda = self.module._chat_system_prompt("lug")
         self.assertIn("Answer in Luganda", luganda)
 
+        simple = self.module._chat_system_prompt("en", response_style="simple")
+        self.assertIn("plain, everyday language", simple)
+        technical = self.module._chat_system_prompt(
+            "en",
+            response_style="technical",
+        )
+        self.assertIn("precise technical language", technical)
+
     def test_auto_language_requires_configured_chat_model(self):
         body = json.dumps({
             "text": "Hola Astro",
@@ -190,6 +198,22 @@ class SecurityMiddlewareTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 503)
         self.assertIn("require a configured chat model", response.json()["detail"])
+
+    def test_chat_rejects_unknown_response_style(self):
+        body = json.dumps({
+            "text": "Explain a topic",
+            "language": "en",
+            "response_style": "unbounded",
+        }).encode()
+        response = self.client.post(
+            "/v1/chat",
+            content=body,
+            headers={
+                **self._signed_chat_request("POST", "/v1/chat", body),
+                "Content-Type": "application/json",
+            },
+        )
+        self.assertEqual(response.status_code, 422)
 
     def test_forwarded_for_is_ignored_unless_proxy_trust_is_enabled(self):
         request = Request({
@@ -296,6 +320,7 @@ class SecurityMiddlewareTests(unittest.TestCase):
             "text": "Oli otya, Astro?",
             "language": "auto",
             "session_id": "auto-language",
+            "response_style": "technical",
         }).encode()
         observed_messages = []
         observed_moderation = []
@@ -326,6 +351,7 @@ class SecurityMiddlewareTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertIn("AstroSoftware", observed_messages[0]["content"])
         self.assertIn("same language and script", observed_messages[0]["content"])
+        self.assertIn("precise technical language", observed_messages[0]["content"])
         self.assertEqual(observed_moderation, ["Oli otya, Astro?", "Bulungi, nkuyambe ntya?"])
 
     def test_flagged_chat_input_is_blocked_before_provider_call(self):

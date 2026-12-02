@@ -46,10 +46,39 @@ void main() {
     expect(find.text('Device command'), findsOneWidget);
     expect(find.text('Auto-detect'), findsOneWidget);
     expect(find.text('BY ASTROSOFTWARE'), findsOneWidget);
+    expect(find.byKey(const Key('response-style-dropdown')), findsOneWidget);
+    expect(
+      find.byKey(const Key('starter-prompt-explain-simply')),
+      findsOneWidget,
+    );
     expect(find.text('Online'), findsNothing);
     expect(find.byTooltip('Check backend connection'), findsNothing);
     expect(find.byKey(const Key('send-query-button')), findsOneWidget);
     expect(find.byKey(const Key('send-command-button')), findsOneWidget);
+
+    final starterPrompt = find.byKey(
+      const Key('starter-prompt-explain-simply'),
+    );
+    await tester.ensureVisible(starterPrompt);
+    await tester.tap(starterPrompt);
+    await tester.pump();
+    final queryField = tester.widget<TextField>(
+      find.byKey(const Key('voice-query-field')),
+    );
+    expect(queryField.controller!.text, 'Explain a confusing topic in simple terms.');
+
+    final responseStyle = find.byKey(
+      const Key('response-style-dropdown'),
+    );
+    await tester.ensureVisible(responseStyle);
+    await tester.tap(responseStyle);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Technical').last);
+    await tester.pumpAndSettle();
+    final styleDropdown = tester.widget<DropdownButton<String>>(
+      find.byKey(const Key('response-style-dropdown')),
+    );
+    expect(styleDropdown.value, 'technical');
   });
 
   testWidgets('opens login and registration when auth is unavailable', (

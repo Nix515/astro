@@ -26,6 +26,12 @@ const _apiUrl = String.fromEnvironment('ASTRO_API_URL');
 
 const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const _supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+const _starterPrompts = <String, String>{
+  'Explain simply': 'Explain a confusing topic in simple terms.',
+  'Plan my day': 'Help me make a practical plan for my day.',
+  'Draft an email': 'Help me write a clear, polite email.',
+  'Explain code': 'Explain what this code does and suggest improvements.',
+};
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -106,6 +112,7 @@ class _AstroHomeState extends State<AstroHome> {
   final _tts = FlutterTts();
 
   String _language = 'auto';
+  String _responseStyle = 'balanced';
   String? _answer;
   String? _answerSource;
   String? _queryError;
@@ -360,6 +367,7 @@ class _AstroHomeState extends State<AstroHome> {
         text: text,
         language: _language,
         sessionId: _sessionId,
+        responseStyle: _responseStyle,
       );
       if (!mounted) return;
       setState(() {
@@ -1001,6 +1009,26 @@ class _AstroHomeState extends State<AstroHome> {
       children: [
         const Text('QUERY TEXT', style: _fieldLabel),
         const SizedBox(height: 8),
+        Row(
+          children: [
+            const Text('ANSWER STYLE', style: _fieldLabel),
+            const SizedBox(width: 8),
+            DropdownButton<String>(
+              key: const Key('response-style-dropdown'),
+              value: _responseStyle,
+              underline: const SizedBox.shrink(),
+              items: const [
+                DropdownMenuItem(value: 'simple', child: Text('Simple')),
+                DropdownMenuItem(value: 'balanced', child: Text('Balanced')),
+                DropdownMenuItem(value: 'technical', child: Text('Technical')),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _responseStyle = value);
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
         if (_wakeMode) ...[
           Row(
             children: [
@@ -1039,6 +1067,30 @@ class _AstroHomeState extends State<AstroHome> {
             ),
           ),
           onSubmitted: (_) => _sendQuery(),
+        ),
+        const SizedBox(height: 8),
+        const Text('TRY A STARTER', style: _fieldLabel),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 6,
+          runSpacing: 0,
+          children: [
+            for (final entry in _starterPrompts.entries)
+              ActionChip(
+                key: Key(
+                  'starter-prompt-${entry.key.toLowerCase().replaceAll(' ', '-')}',
+                ),
+                label: Text(entry.key),
+                onPressed: () {
+                  _query.value = TextEditingValue(
+                    text: entry.value,
+                    selection: TextSelection.collapsed(
+                      offset: entry.value.length,
+                    ),
+                  );
+                },
+              ),
+          ],
         ),
         const SizedBox(height: 12),
         const Text(

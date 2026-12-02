@@ -78,10 +78,12 @@ class AstroApiClient {
     required String text,
     required String language,
     required String sessionId,
+    String responseStyle = 'balanced',
   }) => _signedPost('/v1/chat', {
     'text': text,
     'language': language,
     'session_id': sessionId,
+    'response_style': responseStyle,
   }, timeout: const Duration(seconds: 50));
 
   Future<void> clearChat(String sessionId) async {
