@@ -5,7 +5,7 @@
 // gestures. You can also use WidgetTester to find child widgets in the widget
 // tree, read text, and verify that the values of widget properties are correct.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:astro_control/main.dart';
@@ -65,11 +65,12 @@ void main() {
     final queryField = tester.widget<TextField>(
       find.byKey(const Key('voice-query-field')),
     );
-    expect(queryField.controller!.text, 'Explain a confusing topic in simple terms.');
-
-    final responseStyle = find.byKey(
-      const Key('response-style-dropdown'),
+    expect(
+      queryField.controller!.text,
+      'Explain a confusing topic in simple terms.',
     );
+
+    final responseStyle = find.byKey(const Key('response-style-dropdown'));
     await tester.ensureVisible(responseStyle);
     await tester.tap(responseStyle);
     await tester.pumpAndSettle();
