@@ -5,6 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import httpx
+
 from astro.lookup import LookupService
 from astro.providers import (
     GoogleCustomSearch,
@@ -16,6 +18,7 @@ from astro.providers import (
 )
 from astro.speech import normalize_transcript
 from astro.store import SQLiteStore
+from astro.supabase_store import SupabaseStore
 
 
 class FakeRemote:
@@ -226,6 +229,33 @@ class CoreTests(unittest.TestCase):
             validate_supabase_endpoint("https://attacker.example")
         with self.assertRaises(ValueError):
             validate_supabase_endpoint("https://project.supabase.co/redirect")
+
+    def test_supabase_store_uses_server_credentials_and_atomic_rpcs(self):
+        requests = []
+
+        def respond(request):
+            requests.append(request)
+            result = request.url.path.rsplit("/", 1)[-1] == "astro_check_rate_limit"
+            return httpx.Response(200, json=result, request=request)
+
+        with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+            store = SupabaseStore(
+                "https://project.supabase.co",
+                "server-only-test-key",
+                client=client,
+            )
+            self.assertTrue(store.check_rate_limit("chat:user", limit=20))
+            self.assertFalse(store.claim_nonce("device", "nonce"))
+
+        self.assertEqual(
+            [request.url.path.rsplit("/", 1)[-1] for request in requests],
+            ["astro_check_rate_limit", "astro_claim_nonce"],
+        )
+        self.assertTrue(all(request.method == "POST" for request in requests))
+        self.assertTrue(all(
+            request.headers["Authorization"] == "Bearer server-only-test-key"
+            for request in requests
+        ))
 
     def test_failed_scraper_sync_is_retried_on_local_hit(self):
         payload = {"answer": "fresh", "source": "scraper"}

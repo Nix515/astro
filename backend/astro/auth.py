@@ -7,14 +7,18 @@ import os
 import re
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from fastapi import HTTPException, Request
 
-from .store import SQLiteStore
-
-
 _NONCE = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
+
+
+class AuthStore(Protocol):
+    def get_device_credential(self, device_id: str) -> dict[str, Any] | None: ...
+    def claim_nonce(
+        self, device_id: str, nonce: str, *, max_age_seconds: int = 120
+    ) -> bool: ...
 
 
 @dataclass(frozen=True)
@@ -44,7 +48,7 @@ def load_credentials(raw: str | None = None) -> dict[str, DeviceCredential]:
     return credentials
 
 
-async def authenticate(request: Request, store: SQLiteStore,
+async def authenticate(request: Request, store: AuthStore,
                        credentials: dict[str, DeviceCredential], required_scope: str,
                        target: str | None = None, action: str | None = None) -> str:
     device_id = request.headers.get("X-Astro-Device", "")

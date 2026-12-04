@@ -13,10 +13,16 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .providers import GoogleCustomSearch, configured_google_search
 from .security import inspect_output
-from .store import SQLiteStore
-
-
 logger = logging.getLogger("astro.lookup")
+
+
+class KnowledgeStore(Protocol):
+    def get(self, key: str) -> dict[str, Any] | None: ...
+    def put(self, key: str, payload: dict[str, Any]) -> None: ...
+    def delete_knowledge(self, key: str) -> None: ...
+    def queue_knowledge_sync(self, key: str, payload: dict[str, Any]) -> None: ...
+    def get_queued_knowledge_sync(self, key: str) -> dict[str, Any] | None: ...
+    def clear_queued_knowledge_sync(self, key: str) -> None: ...
 
 
 class RemoteKnowledge(Protocol):
@@ -134,7 +140,7 @@ def canonical_key(query: str) -> str:
 
 
 class LookupService:
-    def __init__(self, local: SQLiteStore, remote: RemoteKnowledge | None = None,
+    def __init__(self, local: KnowledgeStore, remote: RemoteKnowledge | None = None,
                  scraper: Scraper | None = None) -> None:
         self.local = local
         self.remote = remote

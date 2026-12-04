@@ -1,6 +1,6 @@
 # Astro
 
-Astro is a Flutter control app backed by a FastAPI service, a local SQLite cache, and Supabase knowledge storage. Search follows SQLite, then Supabase, then configured external providers. Google credentials stay on the backend.
+Astro is a Flutter control app backed by a FastAPI service, SQLite for local/Render deployments, and Supabase for shared knowledge storage and optional persistent server state. Google credentials stay on the backend.
 
 ## Conversational assistant
 
@@ -19,6 +19,7 @@ Install:
 - A GitHub account
 - A Supabase account
 - A Render account
+- A Vercel account (if deploying the backend there)
 
 Verify Flutter and its available platforms:
 
@@ -63,7 +64,8 @@ Check `http://localhost:8000/health`.
 1. Create a Supabase project.
 2. Open **SQL Editor**.
 3. Run `supabase/migrations/202611260001_astro_knowledge.sql`.
-4. In **Project Settings > API**, copy:
+4. For a Vercel backend, also run `supabase/migrations/202612040001_astro_state_store.sql` after the knowledge migration.
+5. In **Project Settings > API**, copy:
    - Project URL
    - `anon` public key
    - `service_role` secret key
@@ -124,22 +126,39 @@ GitHub Pages serves the Flutter static web build. It does not run the Python bac
 2. Open **Settings > Pages**.
 3. Under **Build and deployment > Source**, choose **GitHub Actions**. Do not select **Deploy from a branch**; that publishes the repository README/Jekyll page instead of the Flutter app.
 4. Open **Settings > Secrets and variables > Actions**.
-5. Add repository variable `ASTRO_API_URL` with the public HTTPS Render API URL, for example `https://astro-yztm.onrender.com`.
+5. Add repository variable `ASTRO_API_URL` with the public HTTPS backend API URL, for example `https://YOUR-PROJECT.vercel.app`.
 6. Add repository variable `SUPABASE_URL` with the Supabase project URL.
 7. Add repository secret `SUPABASE_ANON_KEY` with the client-safe Supabase anon/publishable key. These GitHub Actions values are separate from Render's environment variables; adding them in Render alone does not configure the Pages build.
 8. Push a commit to `main` or run **Deploy Flutter web to GitHub Pages** manually.
 9. Open the Pages URL shown by the workflow.
 
-The workflow builds the app from `frontend/` and uses GitHub's Pages base path: project sites receive `/<repository>/`, while a custom domain is served from `/`. Add the exact Pages origin to the Render API's `ASTRO_CORS_ORIGINS` (for this custom domain, `https://syncbeats.space`; no trailing slash). For a repository site, the origin is `https://YOUR-GITHUB-USERNAME.github.io`.
+The workflow builds the app from `frontend/` and uses GitHub's Pages base path: project sites receive `/<repository>/`, while a custom domain is served from `/`. Add the exact Pages origin to the backend's `ASTRO_CORS_ORIGINS` (for this custom domain, `https://syncbeats.space`; no trailing slash). For a repository site, the origin is `https://YOUR-GITHUB-USERNAME.github.io`.
 
 If the page is blank or displays the repository README, check that **Settings > Pages > Source** is set to **GitHub Actions**, then inspect the latest **Deploy Flutter web to GitHub Pages** run under the repository's **Actions** tab. A Flutter build made from the repository root is not the Pages artifact; the workflow publishes `frontend/build/web`.
 
-The chat provider variables are optional on Render. Set the required `ASTRO_CHAT_*` values on the combined service to enable model-backed chat; leave `ASTRO_CHAT_ENDPOINT` unset to use local knowledge and the safe companion fallback.
+The chat provider variables are optional. Set the required `ASTRO_CHAT_*` values on Render or Vercel to enable model-backed chat; leave `ASTRO_CHAT_ENDPOINT` unset to use local knowledge and the safe companion fallback.
+
+## Deploy the backend to Vercel
+
+The Flutter frontend can remain on GitHub Pages while FastAPI runs on Vercel. Keep the existing Render service running until the Vercel API and account flows are verified.
+
+1. In Vercel, import the repository and set **Root Directory** to `backend` and **Framework Preset** to **FastAPI**. `backend/pyproject.toml` selects `astro.app:app`, avoiding ambiguity with the separate admin app.
+2. Before deploying, run both Supabase migrations in order in the project's SQL Editor. The state-store migration creates private tables and server-only RPCs; it does not copy data out of an existing Render SQLite database.
+3. Set these Vercel environment variables:
+   - `ASTRO_STORE_BACKEND=supabase`
+   - `SUPABASE_URL` and `SUPABASE_ANON_KEY`
+   - `SUPABASE_SERVICE_ROLE_KEY` as a Vercel secret only
+   - `ASTRO_CORS_ORIGINS=https://syncbeats.space` (use the exact GitHub Pages/custom-domain origin, without a trailing slash)
+   - Any required chat, moderation, mail, Google, and device-key settings you already use
+4. Deploy and verify the Vercel `/health` endpoint and the sign-in/device-provisioning flow. On Vercel, missing Supabase storage credentials or an unapplied migration intentionally prevents startup rather than silently using temporary SQLite storage. Logs go to stdout.
+5. Only after those checks pass, update the GitHub Actions repository variable `ASTRO_API_URL` to the Vercel API origin and run the Pages deployment workflow. Keep the Supabase anon key in the existing Actions secret; never put the service-role key in GitHub Pages or Flutter configuration.
+
+The new Supabase tables start empty. Supabase Auth accounts remain intact, but existing Render SQLite conversations, dynamic device credentials, rate-limit counters, audit/security records, and unsynchronized cache entries are not copied automatically. Keep Render and its disk until you have decided whether to export any needed data; users can create fresh device credentials by signing in and provisioning again.
 
 ## Security operations
 
 - GitHub Actions runs Gitleaks secret scanning on pushes, pull requests, and weekly; pull requests also receive dependency review. The backend CI runs `pip-audit`.
-- Keep all production keys in Render secret settings. Rotate and revoke any key that was exposed; deleting it from the latest commit is not enough if it exists in Git history.
+- Keep all production keys in the hosting provider's secret settings (Render or Vercel). Rotate and revoke any key that was exposed; deleting it from the latest commit is not enough if it exists in Git history.
 - Rotation checklist: replace exposed Supabase service-role, Google, chat-provider, and SMTP credentials with newly issued keys; update Render; redeploy; verify service health; then revoke the old keys. Rotate `ASTRO_DEVICE_KEYS` in Render as well. A signed-in user can revoke database-provisioned device keys by signing out; this does not rotate static keys in `ASTRO_DEVICE_KEYS`.
 - Restrict Google keys to only the APIs Astro uses and to server-side use where the provider supports it. Set billing budgets/quotas and alerts.
 - Render defaults `ASTRO_TRUST_PROXY` to `0`. Keep that unless you have verified that the hosting proxy replaces forwarding headers and you have tested the resulting client-IP behavior.

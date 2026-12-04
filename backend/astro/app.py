@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import secrets
+import sys
 import time
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
@@ -31,11 +32,18 @@ from .providers import (
 )
 from .speech import normalize_transcript
 from .store import SQLiteStore
+from .supabase_store import SupabaseStore
 from .security import inspect_device_output, inspect_output, inspect_value
 from .alerts import AlertMailer, alert_severity
 
 
 def _configure_logging() -> None:
+    if os.getenv("VERCEL", "").casefold() in {"1", "true", "yes"}:
+        logging.basicConfig(
+            level=os.getenv("ASTRO_LOG_LEVEL", "INFO"),
+            stream=sys.stdout,
+        )
+        return
     log_path = Path(os.getenv("ASTRO_LOG_PATH", "data/logs/astro.log"))
     log_path.parent.mkdir(parents=True, exist_ok=True)
     handler = TimedRotatingFileHandler(log_path, when="midnight", backupCount=14, encoding="utf-8")
@@ -44,11 +52,49 @@ def _configure_logging() -> None:
 
 _configure_logging()
 logger = logging.getLogger("astro.api")
-store = SQLiteStore(os.getenv("ASTRO_SQLITE_PATH", "data/astro.sqlite3"))
+supabase_url = os.getenv("SUPABASE_URL", "").rstrip("/")
+supabase_anon_key = os.getenv("SUPABASE_ANON_KEY", "")
+supabase_service_role_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+supabase_allowed_hosts = {
+    host.strip().casefold()
+    for host in os.getenv("ASTRO_SUPABASE_ALLOWED_HOSTS", "").split(",")
+    if host.strip()
+}
+if supabase_url:
+    try:
+        validate_supabase_endpoint(supabase_url, supabase_allowed_hosts)
+    except ValueError as error:
+        raise RuntimeError("SUPABASE_URL is not an allowed HTTPS project origin") from error
+
+
+def _configured_store() -> SQLiteStore | SupabaseStore:
+    default_backend = "supabase" if os.getenv("VERCEL", "").casefold() in {
+        "1", "true", "yes",
+    } else "sqlite"
+    backend = os.getenv("ASTRO_STORE_BACKEND", default_backend).casefold()
+    if backend == "sqlite":
+        return SQLiteStore(os.getenv("ASTRO_SQLITE_PATH", "data/astro.sqlite3"))
+    if backend == "supabase":
+        if not supabase_url or not supabase_service_role_key:
+            raise RuntimeError(
+                "Supabase storage requires SUPABASE_URL and "
+                "SUPABASE_SERVICE_ROLE_KEY"
+            )
+        selected_store = SupabaseStore(
+            supabase_url,
+            supabase_service_role_key,
+            allowed_hosts=supabase_allowed_hosts,
+        )
+        selected_store.initialize()
+        return selected_store
+    raise RuntimeError("ASTRO_STORE_BACKEND must be either 'sqlite' or 'supabase'")
+
+
+store = _configured_store()
 credentials = load_credentials()
 remote = None
-if os.getenv("SUPABASE_URL") and os.getenv("SUPABASE_SERVICE_ROLE_KEY"):
-    remote = SupabaseKnowledge(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+if supabase_url and supabase_service_role_key:
+    remote = SupabaseKnowledge(supabase_url, supabase_service_role_key)
 lookup_service = LookupService(store, remote, configured_scraper())
 translator = configured_google_translator()
 language_codes = configured_language_codes()
@@ -63,19 +109,6 @@ if chat_provider is not None and chat_moderation_required and chat_moderator is 
         "set ASTRO_CHAT_MODERATION_ENDPOINT, ASTRO_CHAT_MODERATION_API_KEY, "
         "and ASTRO_CHAT_MODERATION_ALLOWED_HOSTS"
     )
-supabase_url = os.getenv("SUPABASE_URL", "").rstrip("/")
-supabase_anon_key = os.getenv("SUPABASE_ANON_KEY", "")
-supabase_allowed_hosts = {
-    host.strip().casefold()
-    for host in os.getenv("ASTRO_SUPABASE_ALLOWED_HOSTS", "").split(",")
-    if host.strip()
-}
-if supabase_url:
-    try:
-        validate_supabase_endpoint(supabase_url, supabase_allowed_hosts)
-    except ValueError as error:
-        raise RuntimeError("SUPABASE_URL is not an allowed HTTPS project origin") from error
-
 app = FastAPI(title="Astro Assistant API", version="0.1.0", docs_url=None, redoc_url=None)
 frontend_dir = os.getenv("ASTRO_FRONTEND_DIR", "").strip()
 frontend_enabled = bool(frontend_dir)
