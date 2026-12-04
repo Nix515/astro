@@ -142,7 +142,7 @@ The chat provider variables are optional. Set the required `ASTRO_CHAT_*` values
 
 The Flutter frontend can remain on GitHub Pages while FastAPI runs on Vercel. Keep the existing Render service running until the Vercel API and account flows are verified.
 
-1. In Vercel, import the repository and set **Root Directory** to `backend` and **Framework Preset** to **FastAPI**. `backend/pyproject.toml` selects `astro.app:app`, avoiding ambiguity with the separate admin app.
+1. In Vercel, import the repository and set **Root Directory** to `backend` and **Framework Preset** to **FastAPI**. `backend/pyproject.toml` declares the Python runtime dependencies and selects `astro.app:app`, avoiding a missing-package runtime and ambiguity with the separate admin app.
 2. Before deploying, run both Supabase migrations in order in the project's SQL Editor. The state-store migration creates private tables and server-only RPCs; it does not copy data out of an existing Render SQLite database.
 3. Set these Vercel environment variables:
    - `ASTRO_STORE_BACKEND=supabase`
